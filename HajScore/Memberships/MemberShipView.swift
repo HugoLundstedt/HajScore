@@ -18,7 +18,8 @@ class MemberShipViewModel: ObservableObject {
     
     func fetchUserInfo() {
         Task {
-            self.currentUser = try? await Purchases.shared.customerInfo()
+            await AppSessionStore.shared.refreshRevenueCatIfNeeded(minInterval: 0)
+            self.currentUser = AppSessionStore.shared.revenueCatInfo
         }
     }
     func buySubscription(package: Package) {
@@ -44,10 +45,15 @@ class MemberShipViewModel: ObservableObject {
     }
     func restorePurchases() {
         Purchases.shared.restorePurchases { customerInfo, error in
-            if error != nil { self.showError = true } else {
-                self.currentUser = customerInfo
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if error != nil { self.showError = true } else {
+                    self.currentUser = customerInfo
+                    if let customerInfo {
+                        AppSessionStore.shared.updateRevenueCat(customerInfo)
+                    }
+                }
             }
-            
         }
     }
 }
@@ -58,55 +64,59 @@ struct MemberShipView: View {
     @State var showCancel = false
     
     var body: some View {
-        ZStack {
-            Color("Color").edgesIgnoringSafeArea(.all)
-            if viewModel.currentOfferingsPlatinum != nil {
-                ForEach(viewModel.currentOfferingsPlatinum!.availablePackages) { off in
-                    if viewModel.currentUser?.entitlements["Platinum"]?.isActive == true {
-                        VStack {
-                            ZStack(alignment: .bottom) {
-                                MembershipView2()
-                                Button {
-                                    showCancel = true
-                                } label: {
-                                    ZStack {
-                                        Rectangle()
-                                            .frame(width: .infinity, height: 80)
-                                            .cornerRadius(30)
-                                            .padding()
-                                            .foregroundColor(.white)
-                                            .shadow(radius: 20)
-                                        Text("Avbryt köp")
-                                            .customFont(.headline)
-                                            .foregroundColor(.red)
+        GeometryReader { geo in
+            ZStack {
+                Color("Color").edgesIgnoringSafeArea(.all)
+                if viewModel.currentOfferingsPlatinum != nil {
+                    ForEach(viewModel.currentOfferingsPlatinum!.availablePackages) { off in
+                        if SubscriptionEntitlement.hasPlatinum(viewModel.currentUser) {
+                            VStack {
+                                ZStack(alignment: .bottom) {
+                                    MembershipView2()
+                                    Button {
+                                        showCancel = true
+                                    } label: {
+                                        ZStack {
+                                            Rectangle()
+                                                .frame(maxWidth: .infinity)
+                                                .frame(height: min(88, max(72, geo.size.height * 0.1)))
+                                                .cornerRadius(30)
+                                                .padding(.horizontal, IPhoneLayoutMetrics.horizontalPadding(width: geo.size.width))
+                                                .foregroundColor(.white)
+                                                .shadow(radius: 20)
+                                            Text("Avbryt köp")
+                                                .customFont(.headline)
+                                                .foregroundColor(.red)
+                                        }
                                     }
                                 }
+                                Spacer()
+                                    .frame(height: max(geo.size.height * 0.12, 72))
                             }
-                            Spacer()
-                                .frame(height: UIScreen.main.bounds.height * 0.15, alignment: .top)
-                        }
-                    } else {
-                        VStack {
-                            ZStack(alignment: .bottom) {
-                                MembershipViews()
-                                Button {
-                                    viewModel.buySubscription(package: off)
-                                } label: {
-                                    ZStack {
-                                        Rectangle()
-                                            .frame(width: .infinity, height: 80)
-                                            .cornerRadius(30)
-                                            .padding()
-                                            .foregroundColor(.white)
-                                            .shadow(radius: 20)
-                                        Text("Köp: 49kr/månad")
-                                            .customFont(.headline)
-                                            .foregroundColor(.black)
+                        } else {
+                            VStack {
+                                ZStack(alignment: .bottom) {
+                                    MembershipViews()
+                                    Button {
+                                        viewModel.buySubscription(package: off)
+                                    } label: {
+                                        ZStack {
+                                            Rectangle()
+                                                .frame(maxWidth: .infinity)
+                                                .frame(height: min(88, max(72, geo.size.height * 0.1)))
+                                                .cornerRadius(30)
+                                                .padding(.horizontal, IPhoneLayoutMetrics.horizontalPadding(width: geo.size.width))
+                                                .foregroundColor(.white)
+                                                .shadow(radius: 20)
+                                            Text("Köp: 49kr/månad")
+                                                .customFont(.headline)
+                                                .foregroundColor(.black)
+                                        }
                                     }
                                 }
+                                Spacer()
+                                    .frame(height: max(geo.size.height * 0.12, 72))
                             }
-                            Spacer()
-                                .frame(height: UIScreen.main.bounds.height * 0.15, alignment: .top)
                         }
                     }
                 }

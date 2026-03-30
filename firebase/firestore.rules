@@ -1,0 +1,20 @@
+rules_version = '2';
+
+// Deploy: `firebase deploy --only firestore:rules` (kräver Firebase CLI och inloggning).
+// Justera efter er faktiska datamodell. För poäng/leaderboard som inte får manipuleras från klient:
+// lägg till Cloud Functions och skriv därifrån, eller strama åt `points`-fält med fältmasker.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /users/{userId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && request.auth.uid == userId;
+      allow update, delete: if request.auth != null && request.auth.uid == userId;
+
+      match /{subcollection=**} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+  }
+}
